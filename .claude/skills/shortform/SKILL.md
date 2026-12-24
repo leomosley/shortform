@@ -11,7 +11,7 @@ Run commands from the repo root.
 2. Read the project's record in `projects/` if there is one. It holds the style, tweaks and song used last time.
 3. Render in the background, because it takes a few minutes:
    `uv run -m shortform render "1216 (2)"`
-   - Add music with `--song "file.mp3" --song-start 8 --song-volume 0.8`. The file must be in `music/`. If it isn't, ask the user for it.
+   - Add music with `--song "file.mp3" --song-start 8`. The file must be in `music/`. If it isn't, get it as described below.
    - Pick another look with `--style name`.
 4. Show progress as described below.
 5. Look at a few frames of `output/<name>.mp4`, then show the user the video.
@@ -21,6 +21,16 @@ Run commands from the repo root.
    - Commit the record, plus the style if it changed, and push.
 
 If a command prints `Stopped:`, tell the user why and what to change in CapCut. Don't work around it.
+
+## Music
+
+- If the user gives a link, run `uv run -m shortform fetch "https://..."`. It saves an mp3 in `music/` and prints its file name.
+- If they only name a song, run `uv run -m shortform search "artist title"` and fetch the clear match. If there isn't one, or they only describe a mood, show the results and let them choose.
+- If the song may be copyrighted, tell the user once that platforms can mute or claim the video.
+- Levels are measured on every render, so never edit the mp3 to change its volume. Change these keys instead, in `tweaks` for one video or in the style for all:
+  - `music_level`: how many dB louder the song is than the game sound. Lower it if the music drowns out the game.
+  - `music_duck`: the most the song dips, in dB, when the game gets loud. 0 turns it off.
+  - `loudness`: how loud the whole video is, in LUFS.
 
 ## Showing progress
 

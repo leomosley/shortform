@@ -6,10 +6,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from shortform.blur import Footage, MotionBlur, blur, count_frames, cut, install_blur
 from shortform.capcut import Clip, require
+from shortform.music import Song, add_song, loudness, master
 from shortform.progress import Beat, run_watched
 
 WIDTH, HEIGHT = 1080, 1920
-MUSIC_FADE_OUT = 0.8
 # Rough seconds of work for each second of video, used for the time estimate
 BLUR_COST, EXPORT_COST, FIXED_COST = 4.5, 2, 15
 
@@ -23,13 +23,10 @@ class Style(BaseModel):
     sharpen: float = Field(ge=0, le=2)
     curve: list[tuple[float, float]] = Field(min_length=2)
     motion_blur: MotionBlur
-
-
-class Song(BaseModel):
-    model_config = ConfigDict(frozen=True, extra="forbid")
-    file: str
-    start: float = Field(ge=0)
-    volume: float = Field(gt=0, le=2)
+    # LUFS for the whole video, then dB for the song against the game sound and its dip
+    loudness: float = Field(ge=-30, le=-9)
+    music_level: float = Field(ge=-20, le=20)
+    music_duck: float = Field(ge=0, le=20)
 
 
 class Part(BaseModel):
@@ -101,7 +98,8 @@ def join_sound(parts: list[Part], fps: int) -> list[str]:
     joined = [f"{''.join(f'[a{i}]' for i in group)}concat=n={len(group)}:v=0:a=1[s{n}]" for n, group in enumerate(groups)]
     fades = [f"[{'s0' if n == 1 else f'f{n - 1}'}][s{n}]acrossfade=d={2 * parts[b].half_before / fps:.6f}[f{n}]"
              for n, b in enumerate(breaks, 1)]
-    return [*trims, *joined, *fades, f"[{f'f{len(breaks)}' if breaks else 's0'}]anull[game]"]
+    return [*trims, *joined, *fades, f"[{f'f{len(breaks)}' if breaks else 's0'}]anull[aout]"]
+
 
 def look(style: Style) -> list[str]:
     curve = " ".join(f"{x:g}/{y:g}" for x, y in style.curve)
@@ -110,16 +108,6 @@ def look(style: Style) -> list[str]:
         f"[p]scale=-2:{HEIGHT}:flags=lanczos,crop={WIDTH}:{HEIGHT},gblur=sigma={style.bar_blur}[bars]",
         f"[q]scale=-2:{style.gameplay_height}:flags=lanczos,crop={WIDTH}:{style.gameplay_height}[gameplay]",
         f"[bars][gameplay]overlay=0:{(HEIGHT - style.gameplay_height) // 2},format=yuv420p[vout]",
-    ]
-
-
-def add_song(song: Song | None, index: int, seconds: float) -> list[str]:
-    if song is None:
-        return ["[game]anull[aout]"]
-    return [
-        f"[{index}:a:0]atrim=start={song.start}:duration={seconds:.6f},asetpts=PTS-STARTPTS,aresample=48000,"
-        f"volume={song.volume},afade=t=out:st={seconds - MUSIC_FADE_OUT:.6f}:d={MUSIC_FADE_OUT}[song]",
-        "[game][song]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=false[aout]",
     ]
 
 
@@ -133,11 +121,30 @@ def sound_seconds(path: Path) -> float:
                                           "stream=duration", "-of", "csv=p=0", str(path)], text=True).strip().strip(","))
 
 
+def mix_sound(parts: list[Part], style: Style, song: Song | None, music: Path, seconds: float, sound: Path, beat: Beat) -> None:
+    game, mixed = sound.with_suffix(".game.wav"), sound.with_suffix(".mixed.wav")
+    wav = ["-map", "[aout]", "-c:a", "pcm_f32le", "-ar", "48000"]
+    ffmpeg([p.footage.cut for p in parts], join_sound(parts, style.fps), wav, game, beat)
+    if song:
+        file = music / song.file
+        graph = add_song(song.start, seconds, loudness(file, song.start, seconds), loudness(game, 0, seconds),
+                         style.music_level, style.music_duck)
+        ffmpeg([game, file], graph, wav, mixed, beat)
+    before = mixed if song else game
+    ffmpeg([before], master(loudness(before, 0, seconds), style.loudness),
+           ["-map", "[aout]", "-c:a", "aac", "-b:a", "320k", "-ar", "48000"], sound, beat)
+    require(abs(sound_seconds(sound) - seconds) < 0.1, "the sound came out a different length from the video")
+    game.unlink()
+    mixed.unlink(missing_ok=True)
+
+
 def render(parts: list[Part], style: Style, song: Song | None, music: Path, target: Path, beat: Beat) -> None:
     require(song is None or (music / song.file).is_file(), f"put {song.file if song else ''} in the music folder first")
     target.parent.mkdir(exist_ok=True)
     frames = parts[-1].at + parts[-1].frames
     seconds = frames / style.fps
+    require(song is None or sound_seconds(music / song.file) >= song.start + seconds,
+            "the song ends before the video does, pick an earlier start or a longer song")
     footage = list({p.footage.cut: p.footage for p in parts}.values())
     sound, test, partial = (target.with_suffix(end) for end in (".sound.m4a", ".test.mp4", ".partial.mp4"))
     install_blur(beat)
@@ -151,10 +158,7 @@ def render(parts: list[Part], style: Style, song: Song | None, music: Path, targ
     # The sound and a short test come first, so a broken edit stops before the slow part
     beat("Mixing sound")
     cuts = [p.footage.cut for p in parts]
-    songs = [music / song.file] if song else []
-    ffmpeg([*cuts, *songs], [*join_sound(parts, style.fps), *add_song(song, len(parts), seconds)],
-           ["-map", "[aout]", "-c:a", "aac", "-b:a", "320k", "-ar", "48000"], sound, beat)
-    require(abs(sound_seconds(sound) - seconds) < 0.1, "the sound came out a different length from the video")
+    mix_sound(parts, style, song, music, seconds, sound, beat)
     beat("Testing the picture")
     graph = [*join_video(parts, style.fps), *look(style)]
     ffmpeg(cuts, graph, ["-map", "[vout]", "-frames:v", str(style.fps), "-c:v", "libx264", "-preset", "ultrafast"], test, beat)
