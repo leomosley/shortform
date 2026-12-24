@@ -7,4 +7,5 @@ Turns a CapCut project that is already cut into a finished 9:16 video. To make a
 - The cuts, order, lengths and fades belong to the user. Never change them.
 - If a project uses something the renderer can't do, stop and say so. Never drop it silently.
 - Looks belong in `styles/`, one-off changes in a record's `tweaks`. Neither belongs in the code.
+- Run every long command through `run_watched`, so a hung step stops the render instead of waiting forever.
 - After changing `blur.py` or `render.py`, re-render a project and look at the result.
