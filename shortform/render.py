@@ -1,13 +1,17 @@
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from shortform.blur import MotionBlur, blurred_clip
+from shortform.blur import Footage, MotionBlur, blur, count_frames, cut, install_blur
 from shortform.capcut import Clip, require
+from shortform.progress import Beat, run_watched
 
 WIDTH, HEIGHT = 1080, 1920
 MUSIC_FADE_OUT = 0.8
+# Rough seconds of work for each second of video, used for the time estimate
+BLUR_COST, EXPORT_COST, FIXED_COST = 4.5, 2, 15
 
 
 class Style(BaseModel):
@@ -30,58 +34,74 @@ class Song(BaseModel):
 
 class Part(BaseModel):
     model_config = ConfigDict(frozen=True)
-    path: Path
+    footage: Footage
     at: int
     frames: int
-    lead: float
-    half_before: float
-    half_after: float
+    lead: int
+    half_before: int
+    half_after: int
     volume: float
+
+    @property
+    def first(self) -> int:
+        return self.lead - self.half_before
+
+    @property
+    def last(self) -> int:
+        return self.lead + self.frames + self.half_after
 
 
 def make_part(clip: Clip, fade_before: float, style: Style) -> Part:
     fps = style.fps
     at = round(clip.start * fps)
     frames = round((clip.start + clip.length) * fps) - at
-    half_before, half_after = (round(fade * fps / 2) / fps for fade in (fade_before, clip.fade_after))
+    half_before, half_after = (round(fade * fps / 2) for fade in (fade_before, clip.fade_after))
     # Extra footage either side of the cut, for fades to overlap and blur to settle
-    handle = max(0.5, half_before + 0.1, half_after + 0.1)
-    lead = min(handle, clip.source_start)
+    handle = max(fps // 2, half_before + fps // 10, half_after + fps // 10)
+    lead = min(handle, int(clip.source_start * fps))
     require(lead >= half_before, f"{clip.source.name} starts too early for the fade before it, trim its start a little")
-    require(half_before + half_after <= frames / fps, "a clip is shorter than the fades around it")
-    path = blurred_clip(clip.source, clip.source_start - lead, frames / fps + lead + handle, fps, style.motion_blur)
-    return Part(path=path, at=at, frames=frames, lead=lead, half_before=half_before, half_after=half_after,
+    require(half_before + half_after <= frames, "a clip is shorter than the fades around it")
+    footage = Footage(source=clip.source, start=clip.source_start - lead / fps, length=(frames + lead + handle) / fps,
+                      fps=fps, blur=style.motion_blur)
+    return Part(footage=footage, at=at, frames=frames, lead=lead, half_before=half_before, half_after=half_after,
                 volume=clip.volume)
 
 
-def trim(index: int, part: Part, fps: int) -> list[str]:
-    window = (f"start={part.lead - part.half_before:.6f}:"
-              f"duration={part.frames / fps + part.half_before + part.half_after:.6f}")
-    return [
-        f"[{index}:v]fps={fps},tpad=stop_mode=clone:stop_duration=1,trim={window},setpts=PTS-STARTPTS,settb=1/{fps}[v{index}]",
-        f"[{index}:a]aresample=48000,apad=pad_dur=1,atrim={window},asetpts=PTS-STARTPTS,volume={part.volume}[a{index}]",
-    ]
+def make_parts(clips: list[Clip], style: Style) -> list[Part]:
+    fades_before = [0, *(c.fade_after for c in clips)]
+    return [make_part(clip, before, style) for clip, before in zip(clips, fades_before)]
+
+
+def estimate(parts: list[Part], style: Style) -> float:
+    waiting = {p.footage.blurred: p.footage.length for p in parts if not p.footage.blurred.is_file()}
+    return FIXED_COST + BLUR_COST * sum(waiting.values()) + EXPORT_COST * sum(p.frames for p in parts) / style.fps
 
 
 # Clips up to each fade are joined first, then the joined sections are faded together
-def join(parts: list[Part], fps: int) -> list[str]:
+def sections(parts: list[Part]) -> tuple[list[int], list[range]]:
     breaks = [i + 1 for i, p in enumerate(parts) if p.half_after]
-    sections = [range(a, b) for a, b in zip([0, *breaks], [*breaks, len(parts)])]
-    joined = [
-        f"{''.join(f'[v{i}][a{i}]' for i in section)}concat=n={len(section)}:v=1:a=1[jv{n}][ja{n}];"
-        f"[jv{n}]settb=1/{fps},fps={fps}[sv{n}]"
-        for n, section in enumerate(sections)
-    ]
-    fades = [
-        f"[{'sv0' if n == 1 else f'fv{n - 1}'}][sv{n}]xfade=transition=fade:duration={2 * parts[b].half_before:.6f}:"
-        f"offset={parts[b].at / fps - parts[b].half_before:.6f}[fv{n}];"
-        f"[{'ja0' if n == 1 else f'fa{n - 1}'}][ja{n}]acrossfade=d={2 * parts[b].half_before:.6f}[fa{n}]"
-        for n, b in enumerate(breaks, 1)
-    ]
-    last = len(breaks)
-    names = (f"fv{last}", f"fa{last}") if last else ("sv0", "ja0")
-    return [*joined, *fades, f"[{names[0]}]null[cut]", f"[{names[1]}]anull[game]"]
+    return breaks, [range(a, b) for a, b in zip([0, *breaks], [*breaks, len(parts)])]
 
+
+def join_video(parts: list[Part], fps: int) -> list[str]:
+    breaks, groups = sections(parts)
+    trims = [f"[{i}:v]fps={fps},tpad=stop_mode=clone:stop_duration=1,settb=1/{fps},setpts=N,"
+             f"trim=start_frame={p.first}:end_frame={p.last},setpts=N[v{i}]" for i, p in enumerate(parts)]
+    joined = [f"{''.join(f'[v{i}]' for i in group)}concat=n={len(group)}:v=1:a=0,settb=1/{fps},fps={fps}[s{n}]"
+              for n, group in enumerate(groups)]
+    fades = [f"[{'s0' if n == 1 else f'f{n - 1}'}][s{n}]xfade=transition=fade:duration={2 * parts[b].half_before / fps:.6f}:"
+             f"offset={(parts[b].at - parts[b].half_before) / fps:.6f}[f{n}]" for n, b in enumerate(breaks, 1)]
+    return [*trims, *joined, *fades, f"[{f'f{len(breaks)}' if breaks else 's0'}]null[cut]"]
+
+
+def join_sound(parts: list[Part], fps: int) -> list[str]:
+    breaks, groups = sections(parts)
+    trims = [f"[{i}:a]aresample=48000,apad=pad_dur=1,atrim=start={p.first / fps:.6f}:duration={(p.last - p.first) / fps:.6f},"
+             f"asetpts=PTS-STARTPTS,volume={p.volume}[a{i}]" for i, p in enumerate(parts)]
+    joined = [f"{''.join(f'[a{i}]' for i in group)}concat=n={len(group)}:v=0:a=1[s{n}]" for n, group in enumerate(groups)]
+    fades = [f"[{'s0' if n == 1 else f'f{n - 1}'}][s{n}]acrossfade=d={2 * parts[b].half_before / fps:.6f}[f{n}]"
+             for n, b in enumerate(breaks, 1)]
+    return [*trims, *joined, *fades, f"[{f'f{len(breaks)}' if breaks else 's0'}]anull[game]"]
 
 def look(style: Style) -> list[str]:
     curve = " ".join(f"{x:g}/{y:g}" for x, y in style.curve)
@@ -93,7 +113,7 @@ def look(style: Style) -> list[str]:
     ]
 
 
-def sound(song: Song | None, index: int, seconds: float) -> list[str]:
+def add_song(song: Song | None, index: int, seconds: float) -> list[str]:
     if song is None:
         return ["[game]anull[aout]"]
     return [
@@ -103,23 +123,54 @@ def sound(song: Song | None, index: int, seconds: float) -> list[str]:
     ]
 
 
-def render(clips: list[Clip], style: Style, song: Song | None, music: Path, target: Path) -> None:
+def ffmpeg(files: list[Path], graph: list[str], options: list[str], target: Path, beat: Beat) -> None:
+    inputs = [arg for file in files for arg in ("-i", str(file))]
+    run_watched(["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", ";".join(graph), *options, str(target)], target, beat)
+
+
+def sound_seconds(path: Path) -> float:
+    return float(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries",
+                                          "stream=duration", "-of", "csv=p=0", str(path)], text=True).strip().strip(","))
+
+
+def render(parts: list[Part], style: Style, song: Song | None, music: Path, target: Path, beat: Beat) -> None:
     require(song is None or (music / song.file).is_file(), f"put {song.file if song else ''} in the music folder first")
-    parts = []
-    for number, (clip, before) in enumerate(zip(clips, [0, *(c.fade_after for c in clips)]), 1):
-        print(f"Clip {number} of {len(clips)}", flush=True)
-        parts.append(make_part(clip, before, style))
-    seconds = (parts[-1].at + parts[-1].frames) / style.fps
-    graph = [line for i, p in enumerate(parts) for line in trim(i, p, style.fps)]
-    graph += [*join(parts, style.fps), *look(style), *sound(song, len(parts), seconds)]
-    files = [p.path for p in parts] + ([music / song.file] if song else [])
     target.parent.mkdir(exist_ok=True)
-    partial = target.with_suffix(".partial.mp4")
-    print("Exporting", flush=True)
-    subprocess.run(
-        ["ffmpeg", "-v", "error", "-y", *(arg for f in files for arg in ("-i", str(f))),
-         "-filter_complex", ";".join(graph), "-map", "[vout]", "-map", "[aout]", "-r", str(style.fps),
-         "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-profile:v", "high",
-         "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-         "-c:a", "aac", "-b:a", "320k", "-ar", "48000", "-movflags", "+faststart", str(partial)], check=True)
+    frames = parts[-1].at + parts[-1].frames
+    seconds = frames / style.fps
+    footage = list({p.footage.cut: p.footage for p in parts}.values())
+    sound, test, partial = (target.with_suffix(end) for end in (".sound.m4a", ".test.mp4", ".partial.mp4"))
+    install_blur(beat)
+    beat("Cutting clips")
+    for piece in footage:
+        cut(piece, beat)
+    # A recording can end during a fade, where the last frame is held, but never during the clip itself
+    for part in parts:
+        require(count_frames(part.footage.cut) >= part.lead + part.frames - 1, f"{part.footage.source.name} ends before its clip does")
+
+    # The sound and a short test come first, so a broken edit stops before the slow part
+    beat("Mixing sound")
+    cuts = [p.footage.cut for p in parts]
+    songs = [music / song.file] if song else []
+    ffmpeg([*cuts, *songs], [*join_sound(parts, style.fps), *add_song(song, len(parts), seconds)],
+           ["-map", "[aout]", "-c:a", "aac", "-b:a", "320k", "-ar", "48000"], sound, beat)
+    require(abs(sound_seconds(sound) - seconds) < 0.1, "the sound came out a different length from the video")
+    beat("Testing the picture")
+    graph = [*join_video(parts, style.fps), *look(style)]
+    ffmpeg(cuts, graph, ["-map", "[vout]", "-frames:v", str(style.fps), "-c:v", "libx264", "-preset", "ultrafast"], test, beat)
+
+    def blur_one(numbered: tuple[int, Footage]) -> None:
+        beat(f"Blurring clip {numbered[0]} of {len(footage)}")
+        blur(numbered[1], beat)
+
+    with ThreadPoolExecutor(2) as pool:
+        list(pool.map(blur_one, enumerate(footage, 1)))
+    beat("Exporting")
+    ffmpeg([*(p.footage.blurred for p in parts), sound], graph,
+           ["-map", "[vout]", "-map", f"{len(parts)}:a", "-r", str(style.fps), "-c:v", "libx264", "-preset", "slow",
+            "-crf", "16", "-profile:v", "high", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+            "-c:a", "copy", "-movflags", "+faststart"], partial, beat)
+    require(count_frames(partial) == frames, f"the video has {count_frames(partial)} frames instead of {frames}")
     partial.replace(target)
+    sound.unlink()
+    test.unlink()

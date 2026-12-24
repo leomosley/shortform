@@ -1,6 +1,5 @@
 import argparse
 import json
-import re
 import shutil
 from datetime import date
 from pathlib import Path
@@ -9,7 +8,8 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from shortform.capcut import Clip, is_vertical, load, project_names, read_clips, require, unsupported
-from shortform.render import Song, Style, render
+from shortform.progress import describe, end_progress, read_status, slug, start_progress, write_page
+from shortform.render import Song, Style, estimate, make_parts, render
 
 ROOT = Path(__file__).parent.parent
 
@@ -36,10 +36,6 @@ class Record(BaseModel):
 class Local(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
     drive_folder: Path
-
-
-def slug(project: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", project.lower()).strip("-")
 
 
 def record_path(project: str) -> Path:
@@ -84,9 +80,23 @@ def render_project(project: str, style: str | None, song: str | None, song_start
     clips = read_clips(project)
     record = saved.model_copy(update={**changes, "cuts": [make_cut(c) for c in clips], "approved": None})
     target = ROOT / "output" / f"{slug(project)}.mp4"
-    render(clips, read_style(record), record.song, ROOT / "music", target)
+    look = read_style(record)
+    parts = make_parts(clips, look)
+    beat = start_progress(project, estimate(parts, look))
+    try:
+        render(parts, look, record.song, ROOT / "music", target, beat)
+    except BaseException as error:
+        end_progress(project, "stopped", str(error).removeprefix("Stopped: ") or type(error).__name__)
+        raise
     save_record(record)
+    end_progress(project, "finished", str(target))
     print(f"Finished: {target}")
+
+
+def show_status(project: str) -> None:
+    status = read_status(project)
+    print(describe(status))
+    print(f"Progress page: {write_page(status)}")
 
 
 def approve_project(project: str) -> None:
@@ -111,8 +121,9 @@ def main() -> None:
     making.add_argument("--song-start", type=float, default=0)
     making.add_argument("--song-volume", type=float, default=0.8)
     commands.add_parser("approve", help="copy a finished video to Drive").add_argument("project")
+    commands.add_parser("status", help="show how a render is going").add_argument("project")
     options = vars(parser.parse_args())
-    actions = {"list": list_projects, "render": render_project, "approve": approve_project}
+    actions = {"list": list_projects, "render": render_project, "approve": approve_project, "status": show_status}
     actions[options.pop("command")](**options)
 
 

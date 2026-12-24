@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Render progress</title>
+<style>
+body { font-family: var(--font-sans); margin: 0; }
+.row { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.bar { height: 8px; border-radius: var(--radius); background: var(--muted); overflow: hidden; margin: 10px 0; }
+.fill { height: 100%; width: 0; background: var(--primary); transition: width 1s linear; }
+.note { font-size: 13px; color: var(--muted-foreground); }
+</style>
+</head>
+<body>
+<div class="row"><strong>{{PROJECT}}</strong><span id="left"></span></div>
+<div class="bar" role="progressbar" aria-label="Estimated progress"><div class="fill" id="fill"></div></div>
+<div class="note" id="note"></div>
+<script>
+const started = {{STARTED}}
+const estimate = {{ESTIMATE}}
+const show = () => {
+  const spent = Date.now() - started
+  const late = spent > estimate
+  const minutes = Math.ceil((estimate - spent) / 60000)
+  document.getElementById('fill').style.width = `${Math.min(97, spent / estimate * 100)}%`
+  document.getElementById('left').textContent = late ? 'Any moment now' : `About ${minutes} min left`
+  document.getElementById('note').textContent = late
+    ? 'Past the estimate. The latest message has the real status.'
+    : 'This is an estimate. You will get a message when it finishes or if it stops.'
+}
+show()
+setInterval(show, 1000)
+</script>
+</body>
+</html>

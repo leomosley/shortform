@@ -8,8 +8,6 @@ from pydantic import BaseModel, ConfigDict
 DRAFTS = Path(os.environ["LOCALAPPDATA"]) / "CapCut/User Data/Projects/com.lveditor.draft"
 SECOND = 1_000_000
 FADES = {"Slow Fade"}
-# Motion blur needs about 1,000 temporary images for every second
-MAX_CLIP_SECONDS = 20
 # Bookkeeping CapCut adds to every clip, none of it changes the picture or sound
 PLAIN_MATERIALS = {
     "videos", "canvases", "transitions", "material_animations", "placeholder_infos", "speeds",
@@ -66,8 +64,6 @@ def unsupported(draft: dict[str, Any]) -> list[str]:
         "it has a photo in it": any(v["type"] != "video" for v in materials["videos"]),
         "it has a moved, rotated, flipped or see-through clip": any(is_repositioned(s["clip"]) for s in segments),
         "it has a transition that is not Slow Fade": any(t["name"] not in FADES for t in materials["transitions"]),
-        f"it has a clip longer than {MAX_CLIP_SECONDS}s": any(
-            s["target_timerange"]["duration"] > MAX_CLIP_SECONDS * SECOND for s in segments),
         "it has gaps between clips": len(tracks) == 1 and any(
             abs(s["target_timerange"]["start"] - end) > 2 for s, end in zip(segments, ends)),
     }
