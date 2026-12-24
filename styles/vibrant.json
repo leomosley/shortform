@@ -5,5 +5,8 @@
   "saturation": 1.65,
   "sharpen": 0.4,
   "curve": [[0, 0], [0.1, 0.13], [0.25, 0.31], [0.5, 0.56], [0.8, 0.83], [1, 1]],
-  "motion_blur": { "amount": 0.8 }
+  "motion_blur": { "amount": 0.8 },
+  "loudness": -14,
+  "music_level": 3,
+  "music_duck": 6
 }
