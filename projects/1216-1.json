@@ -1,0 +1,58 @@
+{
+  "project": "1216 (1)",
+  "style": "vibrant",
+  "tweaks": {},
+  "song": null,
+  "cuts": [
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261216104939603.mp4",
+      "start": 3.266666,
+      "length": 2.066666,
+      "fade_after": 0.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261216104939603.mp4",
+      "start": 36.066666,
+      "length": 2.7,
+      "fade_after": 0.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261216104939603.mp4",
+      "start": 76.866666,
+      "length": 6.566667,
+      "fade_after": 0.8
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261216110352007.mp4",
+      "start": 72.733333,
+      "length": 2.6,
+      "fade_after": 0.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261216110352007.mp4",
+      "start": 84.7,
+      "length": 2.733333,
+      "fade_after": 0.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261216110352007.mp4",
+      "start": 96.433333,
+      "length": 4.466667,
+      "fade_after": 0.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261216110352007.mp4",
+      "start": 117.433333,
+      "length": 2.833333,
+      "fade_after": 0.8
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261216104939603.mp4",
+      "start": 1.499999,
+      "length": 1.766667,
+      "fade_after": 0.0
+    }
+  ],
+  "approved": "2026-12-24",
+  "drive_file": "1216 (1) re-edit.mp4"
+}

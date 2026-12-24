@@ -1,0 +1,9 @@
+{
+  "fps": 60,
+  "gameplay_height": 1580,
+  "bar_blur": 22,
+  "saturation": 1.65,
+  "sharpen": 0.4,
+  "curve": [[0, 0], [0.1, 0.13], [0.25, 0.31], [0.5, 0.56], [0.8, 0.83], [1, 1]],
+  "motion_blur": { "samples": 16, "shutter": 0.7 }
+}
