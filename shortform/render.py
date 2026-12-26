@@ -13,6 +13,10 @@ WIDTH, HEIGHT = 1080, 1920
 # Rough seconds of work for each second of video, used for the time estimate
 BLUR_COST, EXPORT_COST, FIXED_COST = 4.5, 2, 15
 
+type Curve = list[tuple[float, float]]
+
+FLAT: Curve = [(0, 0), (1, 1)]
+
 
 class Style(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -21,7 +25,11 @@ class Style(BaseModel):
     bar_blur: float = Field(gt=0)
     saturation: float = Field(ge=0, le=3)
     sharpen: float = Field(ge=0, le=2)
-    curve: list[tuple[float, float]] = Field(min_length=2)
+    curve: Curve = Field(min_length=2)
+    # Tints, applied before the main curve
+    red: Curve = Field(default=FLAT, min_length=2)
+    green: Curve = Field(default=FLAT, min_length=2)
+    blue: Curve = Field(default=FLAT, min_length=2)
     motion_blur: MotionBlur
     # LUFS for the whole video, then dB for the song against the game sound and its dip
     loudness: float = Field(ge=-30, le=-9)
@@ -101,10 +109,14 @@ def join_sound(parts: list[Part], fps: int) -> list[str]:
     return [*trims, *joined, *fades, f"[{f'f{len(breaks)}' if breaks else 's0'}]anull[aout]"]
 
 
+def points(curve: Curve) -> str:
+    return "'" + " ".join(f"{x:g}/{y:g}" for x, y in curve) + "'"
+
+
 def look(style: Style) -> list[str]:
-    curve = " ".join(f"{x:g}/{y:g}" for x, y in style.curve)
+    curves = f"master={points(style.curve)}:r={points(style.red)}:g={points(style.green)}:b={points(style.blue)}"
     return [
-        f"[cut]curves=all='{curve}',eq=saturation={style.saturation},unsharp=5:5:{style.sharpen},split[p][q]",
+        f"[cut]curves={curves},eq=saturation={style.saturation},unsharp=5:5:{style.sharpen},split[p][q]",
         f"[p]scale=-2:{HEIGHT}:flags=lanczos,crop={WIDTH}:{HEIGHT},gblur=sigma={style.bar_blur}[bars]",
         f"[q]scale=-2:{style.gameplay_height}:flags=lanczos,crop={WIDTH}:{style.gameplay_height}[gameplay]",
         f"[bars][gameplay]overlay=0:{(HEIGHT - style.gameplay_height) // 2},format=yuv420p[vout]",

@@ -1,0 +1,46 @@
+{
+  "project": "1223",
+  "style": "clean",
+  "tweaks": {},
+  "song": null,
+  "cuts": [
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261223014751409.mp4",
+      "start": 48.2,
+      "length": 2.5,
+      "fade_after": 0.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261223014751409.mp4",
+      "start": 63.9,
+      "length": 2.4,
+      "fade_after": 0.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261223014751409.mp4",
+      "start": 98.1,
+      "length": 2.8333333333333335,
+      "fade_after": 0.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261223014751409.mp4",
+      "start": 110.46666666666667,
+      "length": 4.616666666666666,
+      "fade_after": 0.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261223014751409.mp4",
+      "start": 115.6,
+      "length": 0.85,
+      "fade_after": 1.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261223014751409.mp4",
+      "start": 46.0,
+      "length": 2.2,
+      "fade_after": 0.0
+    }
+  ],
+  "approved": "2026-12-26",
+  "drive_file": "1223 re-edit.mp4"
+}
