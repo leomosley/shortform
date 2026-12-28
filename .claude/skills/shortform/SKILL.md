@@ -12,7 +12,7 @@ Run commands from the repo root.
 3. Render in the background, because it takes a few minutes:
    `uv run -m shortform render "1216 (2)"`
    - Add music with `--song "file.mp3" --song-start 8`. The file must be in `music/`. If it isn't, get it as described below.
-   - Pick another look with `--style name`.
+   - The look is `clean` unless you pick another, such as `--style vibrant`.
 4. Show progress as described below.
 5. Look at a few frames of `output/<name>.mp4`, then show the user the video.
 6. For changes, edit `tweaks` in the record using the same keys as the style file, then render again. For example, `"tweaks": { "motion_blur": { "amount": 1 } }`. If the user wants the change on every video, edit the style file instead.
