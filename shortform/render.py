@@ -1,3 +1,4 @@
+import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -5,8 +6,9 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 
 from shortform.blur import Footage, MotionBlur, blur, count_frames, cut, install_blur
-from shortform.capcut import Clip, require
+from shortform.capcut import Clip, Overlay, require
 from shortform.music import Song, add_song, loudness, master
+from shortform.overlay import add_overlays, draw_overlay
 from shortform.progress import Beat, run_watched
 
 WIDTH, HEIGHT = 1080, 1920
@@ -46,6 +48,8 @@ class Part(BaseModel):
     half_before: int
     half_after: int
     volume: float
+    sound_fade_in: float
+    sound_fade_out: float
 
     @property
     def first(self) -> int:
@@ -69,7 +73,7 @@ def make_part(clip: Clip, fade_before: float, style: Style) -> Part:
     footage = Footage(source=clip.source, start=clip.source_start - lead / fps, length=(frames + lead + handle) / fps,
                       fps=fps, blur=style.motion_blur)
     return Part(footage=footage, at=at, frames=frames, lead=lead, half_before=half_before, half_after=half_after,
-                volume=clip.volume)
+                volume=clip.volume, sound_fade_in=clip.sound_fade_in, sound_fade_out=clip.sound_fade_out)
 
 
 def make_parts(clips: list[Clip], style: Style) -> list[Part]:
@@ -99,10 +103,17 @@ def join_video(parts: list[Part], fps: int) -> list[str]:
     return [*trims, *joined, *fades, f"[{f'f{len(breaks)}' if breaks else 's0'}]null[cut]"]
 
 
+def sound_fades(part: Part, fps: int) -> str:
+    out_at = (part.last - part.first) / fps - part.sound_fade_out
+    fade_in = f",afade=t=in:d={part.sound_fade_in:.6f}" if part.sound_fade_in else ""
+    fade_out = f",afade=t=out:st={out_at:.6f}:d={part.sound_fade_out:.6f}" if part.sound_fade_out else ""
+    return fade_in + fade_out
+
+
 def join_sound(parts: list[Part], fps: int) -> list[str]:
     breaks, groups = sections(parts)
     trims = [f"[{i}:a]aresample=48000,apad=pad_dur=1,atrim=start={p.first / fps:.6f}:duration={(p.last - p.first) / fps:.6f},"
-             f"asetpts=PTS-STARTPTS,volume={p.volume}[a{i}]" for i, p in enumerate(parts)]
+             f"asetpts=PTS-STARTPTS,volume={p.volume}{sound_fades(p, fps)}[a{i}]" for i, p in enumerate(parts)]
     joined = [f"{''.join(f'[a{i}]' for i in group)}concat=n={len(group)}:v=0:a=1[s{n}]" for n, group in enumerate(groups)]
     fades = [f"[{'s0' if n == 1 else f'f{n - 1}'}][s{n}]acrossfade=d={2 * parts[b].half_before / fps:.6f}[f{n}]"
              for n, b in enumerate(breaks, 1)]
@@ -113,13 +124,13 @@ def points(curve: Curve) -> str:
     return "'" + " ".join(f"{x:g}/{y:g}" for x, y in curve) + "'"
 
 
-def look(style: Style) -> list[str]:
+def look(style: Style, target: str) -> list[str]:
     curves = f"master={points(style.curve)}:r={points(style.red)}:g={points(style.green)}:b={points(style.blue)}"
     return [
         f"[cut]curves={curves},eq=saturation={style.saturation},unsharp=5:5:{style.sharpen},split[p][q]",
         f"[p]scale=-2:{HEIGHT}:flags=lanczos,crop={WIDTH}:{HEIGHT},gblur=sigma={style.bar_blur}[bars]",
         f"[q]scale=-2:{style.gameplay_height}:flags=lanczos,crop={WIDTH}:{style.gameplay_height}[gameplay]",
-        f"[bars][gameplay]overlay=0:{(HEIGHT - style.gameplay_height) // 2},format=yuv420p[vout]",
+        f"[bars][gameplay]overlay=0:{(HEIGHT - style.gameplay_height) // 2},format=yuv420p[{target}]",
     ]
 
 
@@ -150,7 +161,8 @@ def mix_sound(parts: list[Part], style: Style, song: Song | None, music: Path, s
     mixed.unlink(missing_ok=True)
 
 
-def render(parts: list[Part], style: Style, song: Song | None, music: Path, target: Path, beat: Beat) -> None:
+def render(parts: list[Part], overlays: list[Overlay], style: Style, song: Song | None, music: Path, target: Path,
+           beat: Beat) -> None:
     require(song is None or (music / song.file).is_file(), f"put {song.file if song else ''} in the music folder first")
     target.parent.mkdir(exist_ok=True)
     frames = parts[-1].at + parts[-1].frames
@@ -172,8 +184,13 @@ def render(parts: list[Part], style: Style, song: Song | None, music: Path, targ
     cuts = [p.footage.cut for p in parts]
     mix_sound(parts, style, song, music, seconds, sound, beat)
     beat("Testing the picture")
-    graph = [*join_video(parts, style.fps), *look(style)]
-    ffmpeg(cuts, graph, ["-map", "[vout]", "-frames:v", str(style.fps), "-c:v", "libx264", "-preset", "ultrafast"], test, beat)
+    drawings = target.with_suffix(".overlays")
+    shutil.rmtree(drawings, ignore_errors=True)
+    pictures = [draw_overlay(o, style.gameplay_height, (WIDTH, HEIGHT), style.fps, drawings / str(i))
+                for i, o in enumerate(overlays)]
+    graph = [*join_video(parts, style.fps), *look(style, "graded" if overlays else "vout"),
+             *add_overlays(overlays, len(parts), style.fps, "graded", "vout")]
+    ffmpeg([*cuts, *pictures], graph, ["-map", "[vout]", "-frames:v", str(style.fps), "-c:v", "libx264", "-preset", "ultrafast"], test, beat)
 
     def blur_one(numbered: tuple[int, Footage]) -> None:
         beat(f"Blurring clip {numbered[0]} of {len(footage)}")
@@ -182,11 +199,12 @@ def render(parts: list[Part], style: Style, song: Song | None, music: Path, targ
     with ThreadPoolExecutor(2) as pool:
         list(pool.map(blur_one, enumerate(footage, 1)))
     beat("Exporting")
-    ffmpeg([*(p.footage.blurred for p in parts), sound], graph,
-           ["-map", "[vout]", "-map", f"{len(parts)}:a", "-r", str(style.fps), "-c:v", "libx264", "-preset", "slow",
+    ffmpeg([*(p.footage.blurred for p in parts), *pictures, sound], graph,
+           ["-map", "[vout]", "-map", f"{len(parts) + len(pictures)}:a", "-r", str(style.fps), "-c:v", "libx264", "-preset", "slow",
             "-crf", "16", "-profile:v", "high", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
             "-c:a", "copy", "-movflags", "+faststart"], partial, beat)
     require(count_frames(partial) == frames, f"the video has {count_frames(partial)} frames instead of {frames}")
     partial.replace(target)
     sound.unlink()
     test.unlink()
+    shutil.rmtree(drawings, ignore_errors=True)

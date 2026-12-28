@@ -1,0 +1,40 @@
+{
+  "project": "trophy room",
+  "style": "clean",
+  "tweaks": {},
+  "song": null,
+  "cuts": [
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261210012738334.mp4",
+      "start": 29.433333333333334,
+      "length": 2.466666666666667,
+      "fade_after": 0.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261210012738334.mp4",
+      "start": 63.0,
+      "length": 3.2666666666666666,
+      "fade_after": 0.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261210012738334.mp4",
+      "start": 77.36666666666666,
+      "length": 2.4,
+      "fade_after": 0.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261210012738334.mp4",
+      "start": 90.23333333333333,
+      "length": 5.6,
+      "fade_after": 1.0333333333333334
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261210012738334.mp4",
+      "start": 27.6,
+      "length": 1.8333333333333333,
+      "fade_after": 0.0
+    }
+  ],
+  "approved": "2026-12-28",
+  "drive_file": "F2 is broken in the new season.mp4"
+}

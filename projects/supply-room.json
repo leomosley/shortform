@@ -1,0 +1,28 @@
+{
+  "project": "supply room",
+  "style": "clean",
+  "tweaks": {},
+  "song": null,
+  "cuts": [
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261207220507704.mp4",
+      "start": 85.6,
+      "length": 1.9,
+      "fade_after": 0.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261207220507704.mp4",
+      "start": 91.56666666666666,
+      "length": 11.333333333333334,
+      "fade_after": 0.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261207220507704.mp4",
+      "start": 109.33333333333333,
+      "length": 7.266666666666667,
+      "fade_after": 0.0
+    }
+  ],
+  "approved": "2026-12-28",
+  "drive_file": "Is the new gun broken.mp4"
+}
