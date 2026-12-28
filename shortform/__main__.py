@@ -27,7 +27,7 @@ class Cut(BaseModel):
 class Record(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
     project: str
-    style: str = "vibrant"
+    style: str = "clean"
     tweaks: dict[str, Any] = {}
     song: Song | None = None
     cuts: list[Cut] = []
