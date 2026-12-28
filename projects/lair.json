@@ -1,0 +1,46 @@
+{
+  "project": "lair",
+  "style": "clean",
+  "tweaks": {},
+  "song": null,
+  "cuts": [
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261228133022204.mp4",
+      "start": 68.3,
+      "length": 4.15,
+      "fade_after": 0.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261228133022204.mp4",
+      "start": 91.65,
+      "length": 2.85,
+      "fade_after": 0.5
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261228134124362.mp4",
+      "start": 88.0,
+      "length": 1.95,
+      "fade_after": 0.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261228134124362.mp4",
+      "start": 110.125,
+      "length": 2.125,
+      "fade_after": 0.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261228134124362.mp4",
+      "start": 114.05,
+      "length": 6.1,
+      "fade_after": 1.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261228133022204.mp4",
+      "start": 66.1,
+      "length": 2.2,
+      "fade_after": 0.0
+    }
+  ],
+  "approved": "2026-12-28",
+  "drive_file": "lair re-edit.mp4"
+}
