@@ -1,0 +1,46 @@
+{
+  "project": "conference garage",
+  "style": "clean",
+  "tweaks": {},
+  "song": null,
+  "cuts": [
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261212192828747.mp4",
+      "start": 55.93333333333333,
+      "length": 2.4,
+      "fade_after": 0.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261212192828747.mp4",
+      "start": 62.06666666666667,
+      "length": 4.233333333333333,
+      "fade_after": 0.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261212192828747.mp4",
+      "start": 88.66666666666667,
+      "length": 3.3333333333333335,
+      "fade_after": 0.4
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261210050604263.mp4",
+      "start": 83.0,
+      "length": 3.8,
+      "fade_after": 0.0
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261210050604263.mp4",
+      "start": 114.2,
+      "length": 6.1,
+      "fade_after": 0.5
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261212192828747.mp4",
+      "start": 54.666666666666664,
+      "length": 1.2666666666666666,
+      "fade_after": 0.0
+    }
+  ],
+  "approved": "2026-12-28",
+  "drive_file": "T3 Scrims are too easy.mp4"
+}

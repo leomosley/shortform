@@ -8,7 +8,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
-from shortform.capcut import Clip, is_vertical, load, project_names, read_clips, require, unsupported
+from shortform.capcut import Clip, is_vertical, load, project_names, read_clips, read_overlays, require, unsupported
 from shortform.music import Song, fetch, search
 from shortform.progress import describe, end_progress, read_status, slug, start_progress, write_page
 from shortform.render import Style, estimate, make_parts, render
@@ -96,7 +96,7 @@ def render_project(project: str, style: str | None, song: str | None, song_start
     parts = make_parts(clips, look)
     beat = start_progress(project, estimate(parts, look))
     try:
-        render(parts, look, record.song, ROOT / "music", target, beat)
+        render(parts, read_overlays(project), look, record.song, ROOT / "music", target, beat)
     except BaseException as error:
         end_progress(project, "stopped", str(error).removeprefix("Stopped: ") or type(error).__name__)
         raise

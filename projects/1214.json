@@ -1,0 +1,22 @@
+{
+  "project": "1214",
+  "style": "clean",
+  "tweaks": {},
+  "song": null,
+  "cuts": [
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261215003845830.mp4",
+      "start": 92.033333,
+      "length": 9.233333,
+      "fade_after": 0.266666
+    },
+    {
+      "recording": "MedalTVTomClancysRainbowSixSiege20261215003845830.mp4",
+      "start": 91.466666,
+      "length": 0.566667,
+      "fade_after": 0.0
+    }
+  ],
+  "approved": "2026-12-28",
+  "drive_file": "How i made pro players think i was cheating.mp4"
+}
